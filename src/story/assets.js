@@ -51,9 +51,9 @@ export const CUTSCENES = {
   koreanScenery:       cut(12),   // 한국의 아름다운 풍경
   // 이름이 새겨지는 장면 (선택한 이름별)
   plaqueUchiwa:        cut(13),
-  plaqueScientific:    cut(14),
-  plaqueEnglish:       cut(15),
-  plaqueMiseon:        cut(16),
+  plaqueScientific:    cut(15),
+  plaqueEnglish:       cut(16),
+  plaqueMiseon:        cut(14),
 }
 
 // ── ④ 엔딩 컷신 (jpg) ── true 는 클릭할 때마다 1 → 2 → 3
