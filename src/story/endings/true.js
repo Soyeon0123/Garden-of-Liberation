@@ -13,6 +13,7 @@ export default {
     // 카메라가 미선나무로 다가가고, 연못 아래에서 반딧불이 피어올라 이름표로 모여 스며듦
     { camera: 'pushToTree' },
     { fx: 'fireflies' },
+    { wait: 6.5 },                  // 반딧불이 피어올라 이름표로 스며드는 걸 보여주는 시간 (Fireflies.jsx 의 시간표와 맞춤)
 
     { cutscene: 'plaqueMiseon' },   // 16 — "Miseon namu" 가 이름표에 새겨짐
 

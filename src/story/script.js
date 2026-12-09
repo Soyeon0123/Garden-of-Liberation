@@ -8,8 +8,9 @@
 //                                               ← 컷신 위로 흐르는 내레이션 (클릭마다 한 줄)
 //     { inventory: 'floraSylvatica' }           ← 인벤토리 획득 (assets.js 의 ITEMS 이름)
 //     { effect: 'imperial' }                    ← 분위기 전환 (다음 effect 가 올 때까지 유지)
-//     { camera: 'pushToTree' }                  ← 3D 카메라 연출       ┐ 아직 준비 중
-//     { fx: 'nameplateGlow' }                   ← 3D 일회성 연출       ┘ (지금은 바로 넘어감)
+//     { camera: 'pushToTree' }                  ← 3D 카메라 연출 (Scene3D.jsx 의 CAMERA_SHOTS)
+//     { fx: 'nameplateGlow' }                   ← 3D 연출 (nameplateGlow · fireflies)
+//     { wait: 6 }                               ← 대사창 없이 3D 장면만 몇 초 보여줌 (클릭하면 바로 넘어감)
 //
 //   대화창 왼쪽/오른쪽 인물은 자동으로 정해져요.
 //     - 손님(guest: 'nakai' / 'hyungdoo')이 있으면 손님은 왼쪽,
@@ -59,7 +60,7 @@ function toLines(lineBeats, guest) {
 }
 
 // 대본 → 순서대로 보여줄 구간들
-//   [{ type: 'dialogue', lines }, { type: 'cutscene', id, narration }, { type: 'inventory', id },
+//   [{ type: 'dialogue', lines }, { type: 'cutscene', id, narration }, { type: 'inventory', id }, { type: 'wait', seconds },
 //    { type: 'cue', kind: 'camera' | 'effect' | 'fx', name }, ...]
 //   여러 장면을 이어서 재생하려면 배열로: buildSegments([sceneA, sceneB])
 //
@@ -117,6 +118,7 @@ export function buildSegments(scene) {
       })
     }
     else if (beat.inventory) segments.push({ type: 'inventory', id: beat.inventory })
+    else if (beat.wait)      segments.push({ type: 'wait', seconds: beat.wait })
   }
   flushLines()
   flushWaiting()

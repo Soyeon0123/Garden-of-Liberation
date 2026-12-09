@@ -18,6 +18,9 @@ import MotionPlayer from './components/story/MotionPlayer'
 import ScenePlayer from './components/story/ScenePlayer'
 import MoodOverlay from './components/story/MoodOverlay'
 import BgmPlayer from './components/story/BgmPlayer'
+import InventoryButton from './components/story/InventoryButton'
+import InventoryPage from './components/story/InventoryPage'
+import { ITEMS } from './story/assets'
 import { playVoice, playVoices } from './story/voice'
 import { pickBgm } from './story/bgm'
 
@@ -760,7 +763,13 @@ function ChapterMotion({ chapter, onComplete, allowSkip }) {
 // 대화를 보는 동안 다음 챕터 영상을 미리 받아 둠 (화면엔 안 보임)
 function MotionPreload({ chapter }) {
   const src = CHAPTER_MOTION[chapter]
-  return src ? <video src={src} preload="auto" muted playsInline style={{ display: 'none' }} /> : null
+  if (!src) return null
+  const sources = Array.isArray(src) ? src : [{ src }]
+  return (
+    <video preload="auto" muted playsInline style={{ display: 'none' }}>
+      {sources.map((s) => <source key={s.src} src={s.src} type={s.type} />)}
+    </video>
+  )
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -799,10 +808,35 @@ function MainApp() {
   //   bloom    : 3장 전환 — 밝고 따뜻한 빛
   //   다음 effect 가 올 때까지 유지, 이름 선택·처음으로 돌아가면 해제
   const [mood, setMood] = useState(null)
+
+  // ── 카메라 연출 (대본의 { camera: '…' }) → Scene3D 의 CameraRig 가 CAMERA_SHOTS 로 이동
+  //   n 은 같은 연출이 두 번 와도(예: pushToTree) 다시 움직이게 하는 번호
+  const [cameraCue, setCameraCue] = useState(null)
+
+  // ── 3D 연출 (대본의 { fx: '…' }) → Scene3D
+  //   { nameplateGlow: n, fireflies: n } — 이름별 신호 번호 (번호가 바뀌면 처음부터 다시)
+  //   nameplateGlow : 3장 끝 이름표가 은은하게 빛남 → 이름을 고르면 꺼짐
+  //   fireflies     : 진엔딩 반딧불 → 3D 공간을 떠나면(엔딩 컷신) 자연히 사라짐
+  const [fx, setFx] = useState({})
+
   const handleCue = useCallback((kind, name) => {
     if (kind === 'effect') setMood(name)
-    else if (import.meta.env.DEV) console.info(`[ScenePlayer] ${kind} "${name}" 자리 (3D 연출은 아직 준비 중)`)
+    else if (kind === 'camera') setCameraCue((c) => ({ name, n: (c?.n ?? 0) + 1 }))
+    else if (kind === 'fx') setFx((f) => ({ ...f, [name]: (f[name] ?? 0) + 1 }))
   }, [])
+
+  // ── 인벤토리 ──
+  //   collected : 이번 회차에 얻은 아이템 id (얻은 순서), 처음으로 돌아가면 비움
+  //   seenCount : 인벤토리를 마지막으로 열었을 때의 개수 → 버튼의 "새 아이템" 숫자
+  const [collected,     setCollected]     = useState([])
+  const [seenCount,     setSeenCount]     = useState(0)
+  const [inventoryOpen, setInventoryOpen] = useState(false)
+  const collectItem = useCallback((id) => {
+    if (!ITEMS[id]) return
+    setCollected((prev) => (prev.includes(id) ? prev : [...prev, id]))
+  }, [])
+  const openInventory  = () => { setInventoryOpen(true); setSeenCount(collected.length) }
+  const closeInventory = useCallback(() => setInventoryOpen(false), [])
 
   // ── 3D 로딩 화면 ──
   //   sceneMounted : Scene3D 가 (코드 + 모델까지) 준비되어 화면에 붙었는지
@@ -817,6 +851,7 @@ function MainApp() {
 
   const goTo = (nextStage) => {
     setCurrentStage(nextStage)
+    setInventoryOpen(false)
     if (nextStage === STAGES.NAME_CHOICE || nextStage === STAGES.ONBOARDING) setMood(null)
     setShowChapter1Interaction(false)
     setShowHyungdooIcon(false)
@@ -835,6 +870,7 @@ function MainApp() {
 
   const handleNameChoice = (choice) => {
     setEndingType(choice)
+    setFx(({ nameplateGlow, ...rest }) => rest)   // 이름을 고르면 이름표 빛은 서서히 꺼짐
     goTo(ENDING_DIALOGUE_STAGE[choice])
   }
   const handleCutsceneEnd = () => goTo(endingType === 'korean' ? STAGES.OUTRO_COMIC : STAGES.CREDITS)
@@ -842,13 +878,24 @@ function MainApp() {
     countedThisRun.current = false
     setEndingType(null)
     setMood(null)
+    setCameraCue(null)
+    setFx({})
+    setCollected([])
+    setSeenCount(0)
     goTo(STAGES.ONBOARDING)
+  }
+  // "Skip to the choice" — 이미 한 번 본 회차라 건너뛴 챕터의 아이템도 모두 넣어 줌
+  const skipToChoice = () => {
+    setCollected((prev) => [...prev, ...Object.keys(ITEMS).filter((id) => !prev.includes(id))])
+    goTo(STAGES.NAME_CHOICE)
   }
 
   const isIn3DSpace           = !FULLSCREEN_STAGES.includes(currentStage)
   const isNakaiIconVisible    = currentStage === STAGES.CHAPTER_1_DIALOGUE && !showChapter1Interaction
   const isHyungdooIconVisible = currentStage === STAGES.CHAPTER_2_DIALOGUE && showHyungdooIcon && !showChapter2Interaction
-  const isControlsEnabled     = !currentStage.includes('video') && currentStage !== STAGES.NAME_CHOICE
+  const isControlsEnabled     = !currentStage.includes('video') && currentStage !== STAGES.NAME_CHOICE && !inventoryOpen
+  // 인벤토리 버튼: 3D 공간에서(이름 선택 화면 포함), 영상 중이 아닐 때, 로딩 화면이 끝난 뒤
+  const isInventoryAvailable  = isIn3DSpace && loaderDone && !currentStage.includes('video')
   const isImperial            = mood === 'imperial'
   const bgmTrack              = pickBgm({ stage: currentStage, mood, endingType })   // 구간별 배경음악 (story/bgm.js)
 
@@ -876,7 +923,21 @@ function MainApp() {
         <SkipButton label="Skip comic" onClick={() => goTo(STAGES.GARDEN_ARRIVAL)} />
       )}
       {canSkip && CHAPTER_STAGES.includes(currentStage) && (
-        <SkipButton label="Skip to the choice" onClick={() => goTo(STAGES.NAME_CHOICE)} />
+        <SkipButton label="Skip to the choice" onClick={skipToChoice} />
+      )}
+
+      {/* ── 인벤토리: 왼쪽 위 아이콘 → 3×3 작은 창 → 아이템 클릭 → 꽉 찬 상세 페이지 ── */}
+      {isInventoryAvailable && (
+        <InventoryButton
+          active={inventoryOpen}
+          onClick={inventoryOpen ? closeInventory : openInventory}
+          collected={collected.length}
+          total={Object.keys(ITEMS).length}
+          newCount={collected.length - seenCount}
+        />
+      )}
+      {isInventoryAvailable && inventoryOpen && (
+        <InventoryPage collected={collected} onClose={closeInventory} />
       )}
 
       {isIn3DSpace && (
@@ -890,7 +951,7 @@ function MainApp() {
 
           {/* GARDEN ARRIVAL */}
           {currentStage === STAGES.GARDEN_ARRIVAL && (
-            <ScenePlayer scene={arrivalScene} Dialogue={DialogueOverlay} onCue={handleCue} onComplete={() => goTo(STAGES.CHAPTER_1_DIALOGUE)} />
+            <ScenePlayer scene={arrivalScene} Dialogue={DialogueOverlay} onCue={handleCue} onItem={collectItem} onComplete={() => goTo(STAGES.CHAPTER_1_DIALOGUE)} />
           )}
 
           {/* CHAPTER 1: 나카이 아이콘 → 대본(chapter1) → 영상 */}
@@ -898,7 +959,7 @@ function MainApp() {
           {currentStage === STAGES.CHAPTER_2_DIALOGUE && <MotionPreload chapter={2} />}
           {currentStage === STAGES.CHAPTER_3_DIALOGUE && <MotionPreload chapter={3} />}
           {currentStage === STAGES.CHAPTER_1_DIALOGUE && showChapter1Interaction && (
-            <ScenePlayer scene={chapter1Scene} Dialogue={DialogueOverlay} onCue={handleCue} onComplete={() => goTo(STAGES.CHAPTER_1_VIDEO)} />
+            <ScenePlayer scene={chapter1Scene} Dialogue={DialogueOverlay} onCue={handleCue} onItem={collectItem} onComplete={() => goTo(STAGES.CHAPTER_1_VIDEO)} />
           )}
           {currentStage === STAGES.CHAPTER_1_VIDEO && (
             <ChapterMotion chapter={1} allowSkip={allowMotionSkip} onComplete={() => goTo(STAGES.CHAPTER_2_DIALOGUE)} />
@@ -906,10 +967,10 @@ function MainApp() {
 
           {/* CHAPTER 2: 1장 영상 뒤(chapter1After) + 2장 시작(chapter2Intro) → 장형두 아이콘 → 대본(chapter2) → 영상 */}
           {currentStage === STAGES.CHAPTER_2_DIALOGUE && !showHyungdooIcon && !showChapter2Interaction && (
-            <ScenePlayer scene={[chapter1AfterScene, chapter2IntroScene]} Dialogue={DialogueOverlay} onCue={handleCue} onComplete={() => setShowHyungdooIcon(true)} />
+            <ScenePlayer scene={[chapter1AfterScene, chapter2IntroScene]} Dialogue={DialogueOverlay} onCue={handleCue} onItem={collectItem} onComplete={() => setShowHyungdooIcon(true)} />
           )}
           {currentStage === STAGES.CHAPTER_2_DIALOGUE && showChapter2Interaction && (
-            <ScenePlayer scene={chapter2Scene} Dialogue={DialogueOverlay} onCue={handleCue} onComplete={() => goTo(STAGES.CHAPTER_2_VIDEO)} />
+            <ScenePlayer scene={chapter2Scene} Dialogue={DialogueOverlay} onCue={handleCue} onItem={collectItem} onComplete={() => goTo(STAGES.CHAPTER_2_VIDEO)} />
           )}
           {currentStage === STAGES.CHAPTER_2_VIDEO && (
             <ChapterMotion chapter={2} allowSkip={allowMotionSkip} onComplete={() => goTo(STAGES.CHAPTER_3_DIALOGUE)} />
@@ -918,19 +979,19 @@ function MainApp() {
           {/* CHAPTER 3: 2장 영상 뒤(chapter2After) → 대본(chapter3) → 영상 → 영상 뒤(chapter3After) → 이름 선택 */}
           {/* 2장 영상 뒤 장면과 3장 장면을 한 번에 이어서 재생 → 사이에서 대사창이 끊기지 않음 */}
           {currentStage === STAGES.CHAPTER_3_DIALOGUE && (
-            <ScenePlayer scene={[chapter2AfterScene, chapter3Scene]} Dialogue={DialogueOverlay} onCue={handleCue} onComplete={() => goTo(STAGES.CHAPTER_3_VIDEO)} />
+            <ScenePlayer scene={[chapter2AfterScene, chapter3Scene]} Dialogue={DialogueOverlay} onCue={handleCue} onItem={collectItem} onComplete={() => goTo(STAGES.CHAPTER_3_VIDEO)} />
           )}
           {currentStage === STAGES.CHAPTER_3_VIDEO && (
             <ChapterMotion chapter={3} allowSkip={allowMotionSkip} onComplete={() => goTo(STAGES.CHAPTER_3_FINAL)} />
           )}
           {currentStage === STAGES.CHAPTER_3_FINAL && (
-            <ScenePlayer scene={chapter3AfterScene} Dialogue={DialogueOverlay} onCue={handleCue} onComplete={() => goTo(STAGES.NAME_CHOICE)} />
+            <ScenePlayer scene={chapter3AfterScene} Dialogue={DialogueOverlay} onCue={handleCue} onItem={collectItem} onComplete={() => goTo(STAGES.NAME_CHOICE)} />
           )}
 
           {/* NAME CHOICE → 엔딩 분기 */}
           {currentStage === STAGES.NAME_CHOICE && <NameChoiceOverlay onChoice={handleNameChoice} />}
           {Object.values(ENDING_DIALOGUE_STAGE).includes(currentStage) && ENDING_SCENES[endingType] && (
-            <ScenePlayer key={endingType} scene={ENDING_SCENES[endingType]} Dialogue={DialogueOverlay} onCue={handleCue} onComplete={() => goTo(STAGES.ENDING_CUTSCENE)} />
+            <ScenePlayer key={endingType} scene={ENDING_SCENES[endingType]} Dialogue={DialogueOverlay} onCue={handleCue} onItem={collectItem} onComplete={() => goTo(STAGES.ENDING_CUTSCENE)} />
           )}
 
           {/* 3D 공간 — three.js 코드와 모델은 이 컴포넌트가 처음 필요할 때 따로 내려받아요 */}
@@ -942,6 +1003,8 @@ function MainApp() {
               onHyungdooIconClick={() => setShowChapter2Interaction(true)}
               controlsEnabled={isControlsEnabled}
               showFlag={isImperial}
+              cameraCue={cameraCue}
+              fx={fx}
             />
             {/* Scene3D 와 같은 Suspense 안 → Scene3D 가 다 준비된 뒤에 신호가 와요 */}
             <SceneMountedSignal onMounted={markSceneMounted} />

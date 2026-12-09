@@ -20,6 +20,7 @@ import PalaceV5, { PalaceV5InkWarmup, preloadPalaceV5} from './models/PalaceV5'
 import StructureV2, { StructureV2InkWarmup, preloadStructureV2 } from './models/StructureV2'
 import FlowerField, { FLOWER_TEXTURE } from './FlowerField'
 import GardenProps from './GardenProps'
+import Fireflies from './Fireflies'
 import ImperialFlag from './ImperialFlag'
 
 const BASE = import.meta.env.BASE_URL
@@ -253,11 +254,27 @@ const IDLE_SWAY_SPEED      = 0.2
 const CONVO_SWAY_AMPLITUDE = 0.12   // 대화 중 (줌인/줌아웃 이후) — 좀 더 뚜렷하게
 const CONVO_SWAY_SPEED     = 0.4
 
+// ── 대본 카메라 연출 ({ camera: '이름' }) ──
+//   대본에서 신호가 오면 지금 위치 → 아래 구도로 천천히 이동하고, 거기서 대화용 흔들림(convoSway)으로 이어져요.
+//   구도 찾는 법: 3D 화면에서 원하는 구도로 드래그 → 손을 떼면 콘솔에 position / target 이 찍혀요 → 그대로 복사
+//   ※ target 까지 거리가 minDistance(40)보다 가까우면 40 에서 멈춰요 (더 붙이려면 OrbitControls 의 minDistance 를 줄이기)
+//   ※ 지금 값은 임시 — pushToTree 는 기본 위치에서 미선나무(gardenLayout.js [66,14,-6.5]) 쪽으로
+//     거리 약 60 까지 다가가는 구도 (이름표 [110,4,-10] 가 화면 아래쪽에 함께 보임),
+//     zoomToHyungdoo 는 인물 아이콘 [14,17,10] 쪽 구도예요. 실제 화면 보면서 바꿔 주세요.
+const CAMERA_SHOTS = {
+  pushToTree:     { position: [123.7, 18, -22.3], target: [66, 12, -6.5], duration: 3.0 }, // 정원 도착 · 2장 뒤 · 진엔딩
+  zoomToHyungdoo: { position: [73.7, 28.1, 8.1], target: [14, 17, 8], duration: 2.2 }, // 2장 시작
+}
+
 function easeOutCubic(t) {
   return 1 - Math.pow(1 - t, 3)
 }
 
-function CameraRig({ showNakaiIcon, showHyungdooIcon, controlsEnabled, disableSway = false }) {
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+}
+
+function CameraRig({ showNakaiIcon, showHyungdooIcon, controlsEnabled, disableSway = false, cameraCue }) {
   const { camera } = useThree()
   const orbitRef = useRef()
 
@@ -281,7 +298,24 @@ function CameraRig({ showNakaiIcon, showHyungdooIcon, controlsEnabled, disableSw
       }
       prevIconVisible.current = iconVisible
     }, [showNakaiIcon, showHyungdooIcon])
-    
+
+  // 대본 카메라 연출 — 새 번호(n)의 신호가 올 때만
+  //   처음엔 null: 3D 가 아직 로딩 중일 때 온 신호(정원 도착 pushToTree)도 준비되자마자 재생
+  //   (처음으로 돌아가면 App 이 cameraCue 를 비우므로 옛 신호가 되풀이되지 않아요)
+  const lastCueN = useRef(null)
+  useEffect(() => {
+    if (!cameraCue || cameraCue.n === lastCueN.current || !orbitRef.current) return
+    lastCueN.current = cameraCue.n
+    const shot = CAMERA_SHOTS[cameraCue.name]
+    if (!shot) {
+      console.warn(`[CameraRig] CAMERA_SHOTS 에 "${cameraCue.name}" 구도가 없어요`)
+      return
+    }
+    const current = { position: camera.position.toArray(), target: orbitRef.current.target.toArray() }
+    seq.current = { phase: 'shot', t0: performance.now() / 1000, from: current, to: shot, duration: shot.duration ?? 2.5 }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cameraCue])
+
 
   // 현재 카메라 위치 기준으로 sway baseline을 다시 잡는 헬퍼 (스냅 방지의 핵심)
   const resyncSwayBase = (now) => {
@@ -296,10 +330,10 @@ function CameraRig({ showNakaiIcon, showHyungdooIcon, controlsEnabled, disableSw
     const s = seq.current
 
     // ── 전환 애니메이션 (punchIn / hold / zoomOut) ──
-    if (s.phase === 'punchIn' || s.phase === 'zoomOut') {
-      const duration = s.phase === 'punchIn' ? PUNCH_IN_DURATION : ZOOM_OUT_DURATION
+    if (s.phase === 'punchIn' || s.phase === 'zoomOut' || s.phase === 'shot') {
+      const duration = s.phase === 'shot' ? s.duration : s.phase === 'punchIn' ? PUNCH_IN_DURATION : ZOOM_OUT_DURATION
       const t = Math.min((now - s.t0) / duration, 1)
-      const blend = easeOutCubic(t)
+      const blend = s.phase === 'shot' ? easeInOutCubic(t) : easeOutCubic(t)   // 대본 연출은 천천히 출발·도착
       camera.position.lerpVectors(new THREE.Vector3(...s.from.position), new THREE.Vector3(...s.to.position), blend)
       orbitRef.current.target.lerpVectors(new THREE.Vector3(...s.from.target), new THREE.Vector3(...s.to.target), blend)
       orbitRef.current.update()
@@ -464,7 +498,7 @@ function StructureV2Wrapper({ selectedObject, setSelectedObject }) {
 // ─────────────────────────────────────────────────────────────
 // SceneModels
 // ─────────────────────────────────────────────────────────────
-function SceneModels({ selectedObject, setSelectedObject, showNakaiIcon, onNakaiIconClick, showHyungdooIcon, onHyungdooIconClick }) {
+function SceneModels({ selectedObject, setSelectedObject, showNakaiIcon, onNakaiIconClick, showHyungdooIcon, onHyungdooIconClick, fx }) {
   return (
     <>
 
@@ -497,8 +531,14 @@ function SceneModels({ selectedObject, setSelectedObject, showNakaiIcon, onNakai
         <FlowerField />
       </SafeModel>
 
+      {/* 이름표 빛: 3장 끝 nameplateGlow / 진엔딩 반딧불이 스며들 때 */}
       <SafeModel name="gardenProps">
-        <GardenProps />
+        <GardenProps glow={!!fx?.nameplateGlow} flashN={fx?.fireflies ?? null} />
+      </SafeModel>
+
+      {/* 진엔딩 반딧불 — 좌표는 gardenLayout.js, 시간표는 Fireflies.jsx */}
+      <SafeModel name="fireflies">
+        <Fireflies play={fx?.fireflies ?? null} />
       </SafeModel>
 
       {/* 특정 위치에 꽃을 직접 놓고 싶다면 아래처럼 추가 (같은 텍스처를 공유하므로 메모리 추가 부담 없음) */}
@@ -526,7 +566,7 @@ class CanvasErrorBoundary extends React.Component {
 // ─────────────────────────────────────────────────────────────
 // Scene3D — App.jsx 에서 사용하는 3D 공간 본체
 // ─────────────────────────────────────────────────────────────
-export default function Scene3D({ showNakaiIcon, onNakaiIconClick, showHyungdooIcon, onHyungdooIconClick, controlsEnabled, showFlag, captureMode = false, captureRef }) {
+export default function Scene3D({ showNakaiIcon, onNakaiIconClick, showHyungdooIcon, onHyungdooIconClick, controlsEnabled, showFlag, cameraCue, fx, captureMode = false, captureRef }) {
   const [selectedObject, setSelectedObject] = useState(null)
   const composerRef = useRef(null)
 
@@ -552,6 +592,7 @@ export default function Scene3D({ showNakaiIcon, onNakaiIconClick, showHyungdooI
             onNakaiIconClick={onNakaiIconClick}
             showHyungdooIcon={showHyungdooIcon}
             onHyungdooIconClick={onHyungdooIconClick}
+            fx={fx}
           />
           <SafeModel name="imperialFlag">
             <ImperialFlag visible={showFlag} />
@@ -562,6 +603,7 @@ export default function Scene3D({ showNakaiIcon, onNakaiIconClick, showHyungdooI
             showHyungdooIcon={showHyungdooIcon}
             controlsEnabled={controlsEnabled}
             disableSway={captureMode}
+            cameraCue={cameraCue}
           />
           <SceneEffects composerRef={composerRef} />
           {captureMode && <HiResCapture captureRef={captureRef} composerRef={composerRef} />}

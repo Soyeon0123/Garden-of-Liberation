@@ -3,7 +3,7 @@ import React, { Suspense, lazy } from 'react'
 import ReactDOM from 'react-dom/client'
 import './index.css'
 import './styles/tokens.css'
-import MobileSite from './components/flow/MobileSite'
+import MobilePage from './components/mobile/MobilePage'
 
 // 데스크톱일 때만 App.jsx(three.js 3D 포함)를 내려받음
 const App = lazy(() => import('./App'))
@@ -18,6 +18,6 @@ const loading = (
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    {IS_MOBILE ? <MobileSite /> : <Suspense fallback={loading}><App /></Suspense>}
+    {IS_MOBILE ? <MobilePage /> : <Suspense fallback={loading}><App /></Suspense>}
   </React.StrictMode>
 )

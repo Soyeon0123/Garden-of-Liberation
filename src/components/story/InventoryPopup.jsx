@@ -4,7 +4,7 @@ import { ITEMS } from '../../story/assets'
 // ─────────────────────────────────────────────────────────────
 // InventoryPopup — "Inventory Updated" 카드
 //   아이템 그림 + 이름 + "is added into your inventory!" → 클릭하면 onComplete()
-//   (인벤토리 페이지는 나중 단계에서 — 지금은 획득 알림만)
+//   획득 기록은 ScenePlayer 의 onItem → App.jsx, 자세히 보기는 InventoryPage.jsx
 // ─────────────────────────────────────────────────────────────
 
 const FADE_MS = 400
@@ -59,6 +59,9 @@ export default function InventoryPopup({ id, onComplete }) {
         </div>
         <div style={{ fontFamily: 'var(--font-body)', fontSize: 'var(--font-size-md, 16px)', color: 'var(--color-text-muted)', marginTop: '6px' }}>
           is added into your inventory!
+        </div>
+        <div style={{ fontFamily: 'var(--font-body)', fontSize: '13px', color: 'var(--color-text-muted)', marginTop: '18px', opacity: 0.8 }}>
+          Open the <strong>Inventory</strong> (book icon, top left) anytime to read more.
         </div>
       </div>
 

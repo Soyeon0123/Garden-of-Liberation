@@ -51,5 +51,17 @@ export default function ScenePlayer({ scene, Dialogue, onComplete, onItem, onCue
   if (seg.type === 'dialogue')  return <Dialogue key={step} dialogues={seg.lines} onCue={sendCue} onComplete={next} />
   if (seg.type === 'cutscene')  return <CutScene key={step} id={seg.id} narration={seg.narration} onComplete={next} />
   if (seg.type === 'inventory') return <InventoryPopup key={step} id={seg.id} onComplete={next} />
+  if (seg.type === 'wait')      return <WaitBeat key={step} seconds={seg.seconds} onComplete={next} />
   return null
+}
+
+// { wait: 초 } — 대사창 없이 3D 장면(카메라·반딧불 등)만 잠시 보여줌
+//   시간이 지나거나 화면을 클릭하면 다음으로
+function WaitBeat({ seconds, onComplete }) {
+  useEffect(() => {
+    const t = setTimeout(() => onComplete?.(), seconds * 1000)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return <div onClick={() => onComplete?.()} style={{ position: 'fixed', inset: 0, zIndex: 100 }} />
 }

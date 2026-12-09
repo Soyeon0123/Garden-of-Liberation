@@ -72,26 +72,34 @@ export const CHOICE_TO_ENDING = {
   korean:     { ending: 'true',       plaque: 'plaqueMiseon' },
 }
 
-// ── ⑤ 인벤토리 (png) ── 챕터별 3개, 책 두 권은 펼친 페이지가 따로 있음
+// ── ⑤ 인벤토리 (png) ── 챕터별 3개, 책 두 권은 속지(page)가 따로 있음 (chp1_1_2, chp2_1_2)
+//   적힌 순서 = 파일 번호 순서 = 인벤토리 3×3 칸에서 보이는 순서 (설명 글은 story/inventory.js)
 const inv = (name) => `${FOLDERS.inventory}${name}.png`
 
 export const ITEMS = {
-  floraSylvatica:  { chapter: 1, name: 'Flora Sylvatica Koreana',             image: inv('chp1_1'), page: inv('chp1_1_2') },
+  floraSylvatica:   { chapter: 1, name: 'Flora Sylvatica Koreana',            image: inv('chp1_1'), page: inv('chp1_1_2') },
   botanicalCongress:{ chapter: 1, name: 'The Picture of Botanical Congress',  image: inv('chp1_2') },
-  herbarium:       { chapter: 1, name: 'Herbarium Specimens',                 image: inv('chp1_3') },
-  hyangmyeongjip:  { chapter: 2, name: 'Joseon Singmul Hyangmyeongjip',       image: inv('chp2_1'), page: inv('chp2_1_2') },
-  collectingTool:  { chapter: 2, name: 'Collecting Tool',                     image: inv('chp2_2') },
-  fieldJournal:    { chapter: 2, name: 'Field Journal & Botanical Notebook',  image: inv('chp2_3') },
-  seed:            { chapter: 3, name: 'Seed',                                image: inv('chp3_1') },
-  fruit:           { chapter: 3, name: 'Fruit',                               image: inv('chp3_2') },
-  flower:          { chapter: 3, name: 'Flower',                              image: inv('chp3_3') },
+  herbarium:        { chapter: 1, name: 'Herbarium Specimens',                image: inv('chp1_3') },
+  hyangmyeongjip:   { chapter: 2, name: 'Joseon Singmul Hyangmyeongjip',      image: inv('chp2_1'), page: inv('chp2_1_2') },
+  fieldJournal:     { chapter: 2, name: 'Field Journal & Botanical Notebook', image: inv('chp2_2') },
+  collectingTool:   { chapter: 2, name: 'Plant Collecting Tools',             image: inv('chp2_3') },
+  seed:             { chapter: 3, name: 'Seed',                               image: inv('chp3_1') },
+  fruit:            { chapter: 3, name: 'Fruit',                              image: inv('chp3_2') },
+  flower:           { chapter: 3, name: 'Flower',                             image: inv('chp3_3') },
 }
 
-// ── ⑥ 챕터 영상 ── 아직 1장만 있음 (확장자가 다르면 여기서 바꾸기)
+// ── ⑥ 챕터 영상 ── 아직 1장만 있음
+//   위에서부터 브라우저가 재생할 수 있는 첫 번째 파일을 골라요.
+//   webm 이 먼저 (용량 작음), mp4 는 webm 을 못 트는 브라우저(구형 Safari 등)용 대체 파일
+const video = (name, type) => ({ src: `${FOLDERS.video}${name}`, type })
+
 export const MOTION = {
-  ch1: `${FOLDERS.video}chp1.mp4`,
-  // ch2: `${FOLDERS.video}chp2.mp4`,
-  // ch3: `${FOLDERS.video}chp3.mp4`,
+  ch1: [
+    video('chp1_video_1.webm', 'video/webm'),
+    video('chp1_video_2.mp4',  'video/mp4'),
+  ],
+  // ch2: [video('chp2_video_1.webm', 'video/webm'), video('chp2_video_2.mp4', 'video/mp4')],
+  // ch3: [video('chp3_video_1.webm', 'video/webm'), video('chp3_video_2.mp4', 'video/mp4')],
 }
 
 // ── ⑦ 캐릭터 일러스트 ──
@@ -147,7 +155,7 @@ export async function checkAssets() {
   const unique = [...new Set(images)]
   const results = await Promise.all([
     ...unique.map(async (src) => ({ src, ok: await imageOk(src) })),
-    ...Object.values(MOTION).map(async (src) => ({ src, ok: await videoOk(src) })),
+    ...Object.values(MOTION).flat().map(async ({ src }) => ({ src, ok: await videoOk(src) })),
   ])
   const missing = results.filter((r) => !r.ok).map((r) => r.src)
   console.log(`[checkAssets] ${results.length - missing.length} / ${results.length} 개 확인됨`)
